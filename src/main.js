@@ -209,6 +209,12 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'Space' && flight.state === 'ready' && mode === 'fly') flight.startRun();
   if (e.code === 'KeyE') { if (mode === 'walk') backToGlider(); else enterWalk(); }
+  // 歩いているとき、前へ（W・↑）をすばやく 2 回押すと走る（前へ進むのをやめるまで）
+  if (mode === 'walk' && (e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
+    const now = performance.now();
+    if (now - walker.lastFwd < 300) walker.sprint = true;
+    walker.lastFwd = now;
+  }
   if (e.code === 'Escape') { $('title').hidden = false; $('hud').hidden = true; reset(); }
   if (e.code === 'KeyV') { look.yaw = 0; look.pitch = 0; look.zoom = 1; showMsg('視点を元に戻しました', 1.2); }
   if (e.code === 'KeyR') reset();
@@ -241,7 +247,7 @@ function showMsg(t, sec = 3) { $('msg').textContent = t; msgTimer = sec; }
 
 const HELP = {
   fly: '← → 体を左右へ（旋回）　↓ 押し出し（減速・フレア）　↑ 引き込み（加速）　F マウス操作　C 視点　ドラッグ 見回す・回りこむ　ホイール 近づく　V 正面　T 早送り　M 音　E 歩く　R やり直し　Esc 設定',
-  walk: 'W A S D 歩く　Shift 走る　ドラッグ・← → 見回す　E 機体に戻る　M 音　R やり直し　Esc 設定',
+  walk: 'W A S D 歩く　W 2 回・Shift 走る　Space 跳ぶ　ドラッグ・← → 見回す　E 機体に戻る　M 音　R やり直し　Esc 設定',
 };
 const READY_MSG = 'Space で走り出す　（← → で翼を水平に保つ）　E で機体を置いて歩く';
 function setMode(m) {
@@ -267,7 +273,7 @@ function reset() {
 
 // --- 歩いて見て回る（離陸場で機体を置いて／着陸したあとで） ---
 // x, z = 立っている所、y = 足もとの高さ、yaw・pitch = 見ている向き、from = 歩きはじめたときの機体の状態
-const walker = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, bob: 0, from: 'ready', pos: new THREE.Vector3() };
+const walker = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, bob: 0, from: 'ready', pos: new THREE.Vector3(), sprint: false, lastFwd: -1e9, run: 0 };
 const park = { pos: new THREE.Vector3(), q: new THREE.Quaternion() };
 const BAR = new THREE.Vector3(0, -F3.frameH, F3.frameApex - F3.frameRake), TAIL = new THREE.Vector3(0, 0, F3.keelLen - F3.hang);
 // 機体を台の上に置く：ベースバー（車輪）とキールの後ろの端を地面につけ、機首を上げた形
@@ -285,7 +291,7 @@ function enterWalk() {
   walker.from = flight.state;
   if (flight.state === 'ready') { parkGlider(); walker.x = flight.pos.x - fx * 2.7 - fz * 0.8; walker.z = flight.pos.z - fz * 2.7 + fx * 0.8; } // 台の後ろへ下りる
   else { walker.x = flight.pos.x - fx * 1.5 - fz * 2.4; walker.z = flight.pos.z - fz * 1.5 + fx * 2.4; } // 機体の右うしろに立つ
-  walker.y = heightAt(walker.x, walker.z); walker.vy = 0;
+  walker.y = heightAt(walker.x, walker.z); walker.vy = 0; walker.sprint = false; walker.run = 0;
   walker.yaw = Math.atan2(-fx, -fz); walker.pitch = -0.06;
   setMode('walk');
   $('result').hidden = true;
@@ -306,26 +312,32 @@ function updateWalk(dt) {
   walker.yaw += (k('ArrowLeft') - k('ArrowRight')) * 1.9 * dt;
   let f = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), r = k('KeyD') - k('KeyA');
   const l = Math.hypot(f, r), g0 = heightAt(walker.x, walker.z);
+  if (f <= 0) walker.sprint = false; // 前へ進むのをやめたら、走るのも終わり
+  const running = (keys.has('ShiftLeft') || keys.has('ShiftRight') || walker.sprint) && l > 0;
+  walker.run += ((running ? 1 : 0) - walker.run) * Math.min(1, dt * 8); // 走ると視野を少し広げる（0〜1）
   if (l > 0) {
     const sy = Math.sin(walker.yaw), cy = Math.cos(walker.yaw), ux = (-sy * f + cy * r) / l, uz = (-cy * f - sy * r) / l;
     // 上りは遅く、下りは少し速く
     const grade = (heightAt(walker.x + ux * 0.6, walker.z + uz * 0.6) - g0) / 0.6;
-    const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6.5 : 2.4) * Math.max(0.35, Math.min(1.15, 1 - grade * 0.9));
+    const sp = (running ? 6.5 : 2.4) * Math.max(0.35, Math.min(1.15, 1 - grade * 0.9));
     const dx = ux * sp * dt, dz = uz * sp * dt;
     // 段差：0.55 m より高い段（台の横・石）には上がれない。ななめに当たったら、進める向きにだけ進む
     const can = (x, z) => heightAt(x, z) - walker.y < 0.55;
     if (can(walker.x + dx, walker.z + dz)) { walker.x += dx; walker.z += dz; }
     else if (can(walker.x + dx, walker.z)) walker.x += dx;
     else if (can(walker.x, walker.z + dz)) walker.z += dz;
-    walker.bob += sp * dt;
+    if (walker.y <= g0 + 0.05) walker.bob += sp * dt; // 跳んでいる間は足を止める
   }
   const g = heightAt(walker.x, walker.z);
-  if (walker.y > g + 0.03) { walker.vy -= 9.8 * dt; walker.y = Math.max(g, walker.y + walker.vy * dt); } // 段から下りる
+  // Space で跳ぶ（地面にいるときだけ。押したままなら、着くたびにまた跳ぶ）。高さ 1 m ほど、跳んでいる間は 1.5 m の段にも上がれる
+  if (keys.has('Space') && walker.vy === 0 && walker.y <= g + 0.05) walker.vy = 4.4;
+  if (walker.y > g + 0.03 || walker.vy > 0) { walker.vy -= 9.8 * dt; walker.y = Math.max(g, walker.y + walker.vy * dt); if (walker.y === g && walker.vy < 0) walker.vy = -1e-9; } // 跳ぶ・段から下りる
   else { walker.vy = 0; walker.y += (g - walker.y) * Math.min(1, dt * 14); }
   walker.pos.set(walker.x, walker.y + 1.62, walker.z);
 }
 function updateWalkCamera() {
-  if (camera.fov !== 72) { camera.fov = 72; camera.updateProjectionMatrix(); }
+  const fov = 72 + 8 * walker.run;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   camera.position.copy(walker.pos);
   camera.position.y += Math.sin(walker.bob * 3.1) * 0.03;
   camera.quaternion.setFromAxisAngle(Y_AXIS, walker.yaw).multiply(_qb.setFromAxisAngle(X_AXIS, walker.pitch));
@@ -624,4 +636,4 @@ addEventListener('resize', () => {
 });
 
 // 確かめ用（コンソールから）
-window.__game = { get terrain() { return terrain; }, get grass() { return grass; }, renderer, flight, wind, keys, camera, scene, glider, showResult, settings, look, applySettings, GP, orbit: null, get socks() { return socks; }, get mode() { return mode; }, walker, mapView, get people() { return people; }, get pins() { return pins; }, enterWalk, backToGlider, openMap, closeMap, renderPins, set cam(m) { camMode = m; }, set scale(v) { timeScale = v; } };
+window.__game = { get terrain() { return terrain; }, get grass() { return grass; }, renderer, flight, wind, keys, camera, scene, glider, showResult, settings, look, applySettings, GP, orbit: null, get socks() { return socks; }, get mode() { return mode; }, walker, mapView, get people() { return people; }, get pins() { return pins; }, enterWalk, backToGlider, stepWalk: (dt = 1 / 60) => { updateWalk(dt); updateWalkCamera(); }, openMap, closeMap, renderPins, set cam(m) { camMode = m; }, set scale(v) { timeScale = v; } };

@@ -6,6 +6,7 @@
 - **公開した（2026-12-09。本人の依頼）**：リポジトリを公開（MIT）、GitHub Pages で遊べる（https://hibiki-code.github.io/hang-glider/ 。master に push で自動更新）。決まりは CLAUDE.md の「公開」
   - 公開の前に、人の名前を外した（札は「離陸場スタッフ」「着陸場スタッフ」。モデルは `launch_staff.glb`・`field_staff.glb`）。履歴は 1 つのコミットにまとめ直し、前の履歴は private の `Hibiki-code/hang-glider-private` に残した
   - ピンに地図上の距離（m）を出す（`pins.js` の `update(camera, viewH, from)`。1 秒に 5 回まで書き直す）。着陸場の矢印は細長い二等辺三角形（`#arrow`、CSS の `clip-path`）
+  - 木・草を建物にかぶせない（`scenery.js` の `nearBuilding`・`treeClear`・`insideBuilding`。12 万本で重なり 0 を確かめた）。歩くとき W 2 回押しで走る・Space で跳ぶ（`main.js` の `updateWalk`）
   - 広告の枠はもともと無かった。`docs/PRODUCT.md` に「広告は入れない」と書いた
 - 表題は「Hangglider Simulator」（本人が決めた）
 - v0.1（飛ぶ）、v0.2（Falcon 3 170 の物理と体重移動）、v0.3（本人の機体・装備と飛ぶ前の設定）、v0.4（実際の足尾山の地形）、v0.5（航空写真の景色・リアルな木と草・西 LD）、v0.5b（写真を貼らず、写真と地図から作りものの景色に作り直し）、v0.5c（歩いて見て回る・人・地図のピン・見た目の切り替え）まで作った。中身は docs/ROADMAP.md

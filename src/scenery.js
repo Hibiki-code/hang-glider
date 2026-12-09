@@ -261,10 +261,35 @@ export async function buildScenery(parent, renderer, season) {
   const inNear = (x, z) => x > NEAR.x0 && x < NEAR.x0 + NEAR.w && z > NEAR.z0 && z < NEAR.z0 + NEAR.d;
   // 地面の種類（LAND の番号）
   const landAt = (x, z) => (inNear(x, z) ? LC[lk(x, z)] : forestAt(x, z) > 0.5 ? LAND.FOREST : LAND.GRASS);
+  // 建物までの距離（m。2 m のます目ごと、BLD_GAP m まで）。木と足元の草を、建物（屋根の軒を入れた形）に重ねないために使う
+  // 描く建物と同じものだけ（離陸台・着陸場の中の建物は描かないので入れない）。形は地図の向きのある四角
+  const BLD_GAP = 10, BLD_EAVE = 0.7, bldDist = new Map(), bldNear = new Map(), bldRects = [];
+  const bKey = (i, j) => i * 65536 + j;
+  for (const [bx, bz, bw, bd, deg] of MAPVEC.builds) {
+    if (ALL.some((st) => Math.hypot(bx - st.launch.x, bz - st.launch.z) < 70 || inRect(bx, bz, st.field, 6))) continue;
+    const a = -deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), hw = bw / 2 + BLD_EAVE, hd = bd / 2 + BLD_EAVE, R = Math.hypot(hw, hd) + BLD_GAP, b = bldRects.length;
+    bldRects.push({ bx, bz, ca, sa, hw, hd });
+    for (let j = Math.floor((bz - R) / 2); j <= Math.floor((bz + R) / 2); j++) for (let i = Math.floor((bx - R) / 2); i <= Math.floor((bx + R) / 2); i++) {
+      const rx = (i + 0.5) * 2 - bx, rz = (j + 0.5) * 2 - bz, u = Math.abs(rx * ca - rz * sa) - hw, v = Math.abs(rx * sa + rz * ca) - hd;
+      const dd = Math.hypot(Math.max(u, 0), Math.max(v, 0)) + Math.min(Math.max(u, v), 0) - 1.42; // ます目の中のいちばん近い所まで（半径 1.42 m ぶん引く）
+      if (dd >= BLD_GAP) continue;
+      const k = bKey(i, j), o = bldDist.get(k);
+      if (o === undefined || dd < o) { bldDist.set(k, dd); bldNear.set(k, b); }
+    }
+  }
+  // 地点から、いちばん近い建物（軒まで）の中か（足元の草用。ます目より細かく見る）
+  const insideBuilding = (x, z) => {
+    const k = bKey(Math.floor(x / 2), Math.floor(z / 2));
+    if (!(bldDist.get(k) < 0)) return false;
+    const { bx, bz, ca, sa, hw, hd } = bldRects[bldNear.get(k)], rx = x - bx, rz = z - bz;
+    return Math.abs(rx * ca - rz * sa) < hw && Math.abs(rx * sa + rz * ca) < hd;
+  };
+  const nearBuilding = (x, z) => bldDist.get(bKey(Math.floor(x / 2), Math.floor(z / 2))) ?? BLD_GAP;
   // 足元に生えるもの：out = { kind: 'none' | 'mown' | 'rough' | 'rice' | 'crop', col: [r, g, b], ang: うねの向き, sp: うねの間隔, h: 丈 }
   function coverAt(x, z, out = { kind: 'none', col: [0, 0, 0], ang: 0, sp: 0, h: 0 }) {
     const P = PAL[season], k = lk(x, z), c = inNear(x, z) ? LC[k] : LAND.FOREST;
     out.kind = 'none'; out.sp = 0;
+    if (insideBuilding(x, z)) return out; // 建物の中・軒の下には生やさない
     if (c === LAND.MOWN) { out.kind = 'mown'; mix3(P.mown, P.mown, 0, out.col); out.h = 0.16; }
     else if (c === LAND.GRASS) { out.kind = 'rough'; mix3(P.grass, P.grass, 0, out.col); out.h = 0.55; }
     else if (c === LAND.FIELD) {
@@ -529,12 +554,15 @@ export async function buildScenery(parent, renderer, season) {
     mesh.setMatrixAt(n, M.compose(V, Q.setFromAxisAngle(UP, yaw), S));
   };
 
-  // 格子の 1 点の木（森でなければ null）。rank = 0〜1 の番号（小さいものだけが「全体の木」になる）
+  // 木の枝葉が建物（軒まで）にかぶらないか。枝葉の広がりの 9 割まで離れていればよい（すこし触れるくらいは許す）
+  const treeClear = (t) => nearBuilding(t.x, t.z) > t.rad * 0.9;
+  // 格子の 1 点の木（森でなければ null。建物にかぶる木も null）。rank = 0〜1 の番号（小さいものだけが「全体の木」になる）
   const CELL = 6.5;
   function latticeTree(gi, gj) {
     const x = (gi + hash(gi, gj)) * CELL, z = (gj + hash(gj + 91, gi)) * CELL;
     if (!inNear(x, z) || hash(gi + 17, gj + 5) > forestMask(x, z)) return null;
-    return { x, z, yaw: hash(gj, gi + 3) * 6.28, rank: hash(gi + 3, gj + 29), ...treeAt(x, z, hash(gi, gj + 33), hash(gi + 41, gj), hash(gi + 7, gj + 77), hash(gi + 59, gj + 13)) };
+    const t = { x, z, yaw: hash(gj, gi + 3) * 6.28, rank: hash(gi + 3, gj + 29), ...treeAt(x, z, hash(gi, gj + 33), hash(gi + 41, gj), hash(gi + 7, gj + 77), hash(gi + 59, gj + 13)) };
+    return treeClear(t) ? t : null;
   }
   // 全体の木（遠くからも見える。面の少ない形）
   const farTrees = [];
@@ -571,7 +599,7 @@ export async function buildScenery(parent, renderer, season) {
       if (seen.has(key)) continue;
       seen.add(key);
       const tx = (gu * ca - gv * sa) * 7, tz2 = (gu * sa + gv * ca) * 7;
-      if (!inNear(tx, tz2) || LC[lk(tx, tz2)] !== LAND.FIELD || LI[lk(tx, tz2)] !== LI[k]) continue;
+      if (!inNear(tx, tz2) || LC[lk(tx, tz2)] !== LAND.FIELD || LI[lk(tx, tz2)] !== LI[k] || nearBuilding(tx, tz2) < 2.6) continue;
       smallTrees.push({ x: tx, z: tz2, yaw: hash(gu, gv) * 6.28, ht: 3.2 + hash(gv, gu) * 1.4, rad: 2.2 + hash(gu + 9, gv) * 0.8, deciduous: true, broad: true, tone: 0.95 + 0.2 * hash(gu, gv + 5), hue: hash(gv + 2, gu) });
     }
     // 庭木：家のそばに 0〜3 本
@@ -581,8 +609,8 @@ export async function buildScenery(parent, renderer, season) {
       for (let t = 0; t < count; t++) {
         const a = hash(n, 11 + t) * 6.28, r = Math.max(bw, bd) / 2 + 3 + hash(n, 21 + t) * 6, x = bx + Math.cos(a) * r, z = bz + Math.sin(a) * r;
         if (!inNear(x, z) || LC[lk(x, z)] !== LAND.YARD) continue;
-        const dec = hash(n, 31 + t) < 0.45;
-        smallTrees.push({ x, z, yaw: a, ht: 3.5 + hash(n, 41 + t) * 5, rad: 1.6 + hash(n, 51 + t) * 2.2, deciduous: dec, broad: true, tone: 0.9 + 0.25 * hash(n, 61 + t), hue: hash(n, 71 + t) });
+        const dec = hash(n, 31 + t) < 0.45, tree = { x, z, yaw: a, ht: 3.5 + hash(n, 41 + t) * 5, rad: 1.6 + hash(n, 51 + t) * 2.2, deciduous: dec, broad: true, tone: 0.9 + 0.25 * hash(n, 61 + t), hue: hash(n, 71 + t) };
+        if (treeClear(tree)) smallTrees.push(tree); // となりの家・自分の家の軒にかぶる庭木はやめる
       }
     });
   }
