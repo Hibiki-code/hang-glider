@@ -1,0 +1,25 @@
+{
+  "name": "hang-glider",
+  "version": "1.0.0",
+  "description": "ブラウザで遊べる 3D のハンググライダーのゲーム",
+  "license": "MIT",
+  "repository": "github:Hibiki-code/hang-glider",
+  "scripts": {
+    "dev": "vite --port 5180",
+    "build": "vite build",
+    "sim": "node scripts/sim.mjs",
+    "polar": "node scripts/polar.mjs",
+    "cases": "node scripts/cases.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "jpeg-js": "^0.4.4",
+    "pbf": "^5.2.1",
+    "vite": "^8.4.2"
+  },
+  "private": true
+}

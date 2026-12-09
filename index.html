@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hangglider Simulator</title>
+  <meta name="description" content="ブラウザで遊べる 3D のハンググライダーのゲーム。足尾山のテイクオフから、ふもとの着陸場まで。" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="hud" hidden>
+    <div class="panel" id="inst">
+      <div class="row"><span class="lbl">対地高度</span><span class="val" id="v-alt">0</span><span class="unit">m</span></div>
+      <div class="row"><span class="lbl">対気速度</span><span class="val" id="v-spd">0</span><span class="unit">km/h</span></div>
+      <div class="row"><span class="lbl">昇降</span><span class="val" id="v-var">0.0</span><span class="unit">m/s</span></div>
+      <div class="row"><span class="lbl">バンク</span><span class="val" id="v-bnk">0</span><span class="unit">°</span></div>
+      <div class="row"><span class="lbl">着陸場まで</span><span class="val" id="v-dst">0</span><span class="unit">m</span></div>
+      <div class="bars">
+        <div class="bar-v" title="体の前後"><div id="bar-dot"></div></div>
+        <div class="bar-h" title="体の左右"><div id="bank-dot"></div></div>
+      </div>
+      <div class="bars-lbl">体の位置（上＝前へ引き込み／下＝押し出し）
+      </div>
+    </div>
+    <div id="arrow-wrap"><div id="arrow"></div><div class="arrow-lbl">着陸場</div></div>
+    <div id="warn" hidden>失速</div>
+    <div id="msg"></div>
+    <div id="help">← → 体を左右へ（旋回）　↓ 押し出し（減速・フレア）　↑ 引き込み（加速）　F マウス操作　C 視点　ドラッグ 見回す・回りこむ　ホイール 近づく　V 正面　T 早送り　M 音　R やり直し　Esc 設定</div>
+  </div>
+
+  <div id="title" class="overlay">
+    <div class="card wide">
+      <div class="kicker">WILLS WING FALCON 3 170</div>
+      <h1>Hangglider Simulator</h1>
+      <div class="cols">
+        <div>
+          <p class="lead">足尾山のテイクオフから、ふもとの着陸場まで。<br />吹き流しで風を読んで、オレンジの輪をねらって降りよう。</p>
+          <div class="opts">
+            <div class="opt"><span class="opt-lbl">着陸場</span><div class="seg" id="opt-site"></div></div>
+            <div class="opt-note" id="opt-site-note"></div>
+            <div class="opt"><span class="opt-lbl">ハーネス</span><div class="seg" id="opt-harness"></div></div>
+            <div class="opt-note" id="opt-harness-note"></div>
+            <div class="opt"><span class="opt-lbl">季節</span><div class="seg" id="opt-season"></div></div>
+            <div class="opt-note" id="opt-season-note"></div>
+            <div class="opt"><label class="opt-lbl" for="opt-wdir">風向</label><select id="opt-wdir"></select></div>
+            <div class="opt"><label class="opt-lbl" for="opt-wspd">風速</label><input type="range" id="opt-wspd" min="0" max="12" step="0.5" /></div>
+            <div class="opt-note" id="opt-wspd-val"></div>
+            <div class="opt"><span class="opt-lbl">見た目</span><div class="seg" id="opt-look"></div></div>
+            <div class="opt-note" id="opt-look-note"></div>
+            <div class="opt"><span class="opt-lbl">地図</span><button type="button" class="ghost" id="open-map">地図を開いてピンを刺す</button><span class="opt-count" id="pin-count"></span></div>
+          </div>
+        </div>
+        <div>
+          <ul class="keys">
+            <li><b>Space</b> 離陸場に立つ → もう一度で走り出す</li>
+            <li><b>← →</b> 体を左右へ寄せる（体重移動で旋回）／地上では翼を水平に保つ</li>
+            <li><b>↓</b> バーを押し出す（減速・着地前のフレア）／押しすぎると失速</li>
+            <li><b>↑</b> バーを引き込む（加速）</li>
+            <li><b>C</b> 視点（後ろ／主観／横）　<b>ドラッグ</b> 見回す（後ろ・横の視点では機体のまわりを回りこむ）　<b>ホイール</b> 近づく・離れる　<b>V</b> 正面</li>
+            <li><b>F</b> マウス操作（マウスの位置 ＝ 体の位置。見回すのは右ドラッグ）</li>
+            <li><b>E</b> 機体を置いて歩く（離陸場で・着陸したあとで）　<b>W A S D</b> 歩く　<b>Shift</b> 走る</li>
+            <li><b>T</b> 早送り　<b>M</b> 音　<b>R</b> やり直し　<b>Esc</b> この画面に戻る</li>
+          </ul>
+          <p class="tip">風に向かって降りると、地面に対する速さが落ちて着地しやすい。</p>
+        </div>
+      </div>
+      <p class="credit">地形・地図：国土地理院の地理院タイル（標高タイル、全国最新写真（シームレス）、最適化ベクトルタイル）を加工して作成</p>
+      <p class="credit">オープンソース（MIT）：<a href="https://github.com/Hibiki-code/hang-glider" target="_blank" rel="noopener">github.com/Hibiki-code/hang-glider</a></p>
+      <div id="loading">景色を作っています…</div>
+      <button type="button" id="start" hidden>Space で離陸場に立つ</button>
+    </div>
+  </div>
+
+  <div id="result" class="overlay" hidden>
+    <div class="card">
+      <div class="kicker" id="r-kicker">RESULT</div>
+      <h2 id="r-title"></h2>
+      <dl id="r-list"></dl>
+      <div class="again">R でもう一度　／　Esc で設定を変える</div>
+      <button type="button" class="ghost" id="r-walk">E で歩いて見て回る</button>
+    </div>
+  </div>
+
+  <div id="map" hidden>
+    <div id="map-labels"></div>
+    <div id="map-bar">
+      <b>地図</b><span>クリックした所にピンを刺す　ドラッグで動かす　ホイールで拡大・縮小</span>
+      <button type="button" class="ghost" id="map-close">もどる（Esc）</button>
+    </div>
+    <div id="map-side">
+      <h3>ピン</h3>
+      <p id="pin-empty">まだありません。地図をクリックすると刺せます。</p>
+      <ul id="pin-list"></ul>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
