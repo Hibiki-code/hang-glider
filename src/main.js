@@ -4,7 +4,7 @@ import { heightAt, normalAt, canopyAt, setSite, SITES, TARGET, NEAR, fbm } from 
 import { buildScenery } from './scenery.js';
 import { Grass } from './grass.js';
 import { Flight, GP, setHarness, setSeason } from './physics.js';
-import { settings, loadSettings, saveSettings, HARNESS, SEASONS, WIND_DIRS } from './settings.js';
+import { settings, loadSettings, saveSettings, HARNESS, SEASONS, WIND_DIRS, windRelative } from './settings.js';
 import { buildProps } from './props.js';
 import { Wind, windAngle } from './wind.js';
 import { Windsock } from './windsock.js';
@@ -77,10 +77,10 @@ function applySettings() {
   if (terrain && terrain.season !== settings.season) { terrain.setSeason(settings.season); grass.setSeason(settings.season); }
   sunVec(sunDir, SEASONS[settings.season].sunEl);
   su.sunPosition.value.copy(sunDir);
-  if (SITES[settings.site] && settings.site !== curSite) { curSite = settings.site; setSite(curSite); flight.reset(); camInit = false; people?.setSite(curSite); }
+  if (SITES[settings.site] && settings.site !== curSite) { curSite = settings.site; setSite(curSite); flight.reset(); camInit = false; people?.setSite(curSite); pins?.setLanding(TARGET.x, TARGET.z); }
   if (terrain && terrain.look !== settings.look) terrain.setLook(settings.look); // 写真は読みこんでから切り替わる
   wind.baseSpeed = settings.windSpeed;
-  wind.baseAngle = windAngle(settings.windDir); // 離陸場で正面から時計回りに windDir 度の向きから来る
+  wind.baseAngle = windAngle(settings.windFrom - SITES[curSite].launch.bearing); // windFrom = 風が来る方位（北から時計回り）。windAngle は離陸場の正面からの角度で受け取る
   wind.update(0);
 }
 applySettings();
@@ -106,6 +106,7 @@ function buildWorld() {
       people = new People(scene, terrain.meshH);
       people.setSite(curSite);
       pins = new Pins(scene, terrain.meshH);
+      pins.setLanding(TARGET.x, TARGET.z);
       renderPins();
       if (settings.look !== 'model') await terrain.setLook(settings.look);
       reset();
@@ -128,6 +129,7 @@ function seg(id, key, items) {
     settings[key] = b.dataset.v;
     b.blur();
     mark(); saveSettings(); applySettings(); notes();
+    if (key === 'site') windOptions(); // 離陸場が変わると、向かい風になる方位も変わる
   });
   mark();
 }
@@ -144,9 +146,13 @@ seg('opt-site', 'site', Object.entries(SITES).map(([k, v]) => [k, v.name]));
 seg('opt-harness', 'harness', [['floater', 'フローター'], ['pod', 'ハング']]);
 seg('opt-season', 'season', Object.entries(SEASONS).map(([k, v]) => [k, v.name]));
 seg('opt-look', 'look', [['model', '作りもの'], ['photo', '航空写真']]);
-$('opt-wdir').innerHTML = WIND_DIRS.map(([d, label]) => `<option value="${d}">${label}</option>`).join('');
-$('opt-wdir').value = String(settings.windDir);
-$('opt-wdir').addEventListener('change', (e) => { settings.windDir = Number(e.target.value); e.target.blur(); saveSettings(); applySettings(); });
+// 風向：16 方位。選んだ離陸場から見てどちらからの風かも、かっこに書く（離陸場を変えたら書き直す）
+function windOptions() {
+  $('opt-wdir').innerHTML = WIND_DIRS.map(([d, name]) => `<option value="${d}">${name}（${windRelative(d, SITES[settings.site].launch.bearing)}）</option>`).join('');
+  $('opt-wdir').value = String(settings.windFrom);
+}
+windOptions();
+$('opt-wdir').addEventListener('change', (e) => { settings.windFrom = Number(e.target.value); e.target.blur(); saveSettings(); applySettings(); });
 $('opt-wspd').value = String(settings.windSpeed);
 $('opt-wspd').addEventListener('input', (e) => { settings.windSpeed = Number(e.target.value); saveSettings(); applySettings(); notes(); });
 $('opt-wspd').addEventListener('change', (e) => e.target.blur());
@@ -514,7 +520,7 @@ function updateCamera(dt) {
 }
 
 // --- 計器 ---
-const el = { alt: $('v-alt'), spd: $('v-spd'), vr: $('v-var'), dst: $('v-dst'), arrow: $('arrow'), warn: $('warn'), bar: $('bar-dot'), bank: $('bank-dot'), bnk: $('v-bnk') };
+const el = { alt: $('v-alt'), spd: $('v-spd'), vr: $('v-var'), warn: $('warn'), bar: $('bar-dot'), bank: $('bank-dot'), bnk: $('v-bnk') };
 let hudT = 0;
 function updateHud(dt) {
   if ((hudT += dt) < 0.08) return;
@@ -523,13 +529,6 @@ function updateHud(dt) {
   el.spd.textContent = (flight.airspeed * 3.6).toFixed(0);
   el.vr.textContent = (flight.vario >= 0 ? '+' : '') + flight.vario.toFixed(1);
   el.vr.classList.toggle('up', flight.vario > 0.1);
-  const dx = TARGET.x - flight.pos.x, dz = TARGET.z - flight.pos.z;
-  el.dst.textContent = Math.hypot(dx, dz).toFixed(0);
-  const f = flight.heading;
-  const fh = Math.hypot(f.x, f.z) || 1;
-  const fx = f.x / fh, fz = f.z / fh;
-  const ang = Math.atan2(dx * -fz + dz * fx, dx * fx + dz * fz);
-  el.arrow.style.transform = `rotate(${ang}rad)`;
   el.warn.hidden = !flight.stall;
   // 体の位置：前後（押し出し = 下）と左右
   const u = flight.upright;
@@ -563,7 +562,7 @@ function showResult() {
       ['離陸場からの距離', `${(r.dist / 1000).toFixed(2)} km`],
     );
   }
-  const dir = WIND_DIRS.find(([d]) => d === settings.windDir)?.[1] || '';
+  const dir = `${WIND_DIRS.find(([d]) => d === settings.windFrom)?.[1] || ''}の風（${windRelative(settings.windFrom, SITES[settings.site].launch.bearing)}）`;
   rows.push(['着陸場', SITES[settings.site].name], ['風', `${dir} ${settings.windSpeed.toFixed(1)} m/s`], ['季節・ハーネス', `${SEASONS[settings.season].name}・${HARNESS[settings.harness].name}`]);
   $('r-list').innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   $('result').hidden = false;
@@ -589,7 +588,7 @@ function frame() {
 
   if (flight.state !== prevState) {
     if (flight.state === 'run') showMsg('走れ！', 1.5);
-    if (flight.state === 'flying') showMsg('離陸！　着陸場は矢印の方向', 3);
+    if (flight.state === 'flying') showMsg('離陸！　着陸場は赤いピンの所', 3);
     if (flight.state === 'landed' || flight.state === 'crashed') {
       audio.thud(flight.justTouched);
       resultTimer = 1.6;

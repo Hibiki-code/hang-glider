@@ -59,6 +59,13 @@ export class Pins {
     this.sprites = new Map();
     this._v = new THREE.Vector3(); this._d = new THREE.Vector3();
     for (const p of this.list) this.show(p);
+    // 着陸場のピン：最初から立っている（ブラウザに覚えない・一覧に出ない・消せない）。選んだ着陸場に移る
+    this.landing = { id: 'landing', x: 0, z: 0, name: '着陸場', color: PIN_COLORS[0] };
+  }
+
+  setLanding(x, z, name = '着陸場') {
+    Object.assign(this.landing, { x, z, name });
+    this.show(this.landing);
   }
 
   save() {
@@ -85,7 +92,7 @@ export class Pins {
   }
 
   add(x, z) {
-    const used = new Set(this.list.map((p) => p.color));
+    const used = new Set([this.landing.color, ...this.list.map((p) => p.color)]); // 着陸場のピンの赤は、ほかの色が全部使われるまで取っておく
     const pin = { id: Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), x: Math.round(x), z: Math.round(z), name: '', color: PIN_COLORS.find((c) => !used.has(c)) || PIN_COLORS[this.list.length % PIN_COLORS.length] };
     this.list.push(pin);
     this.show(pin); this.save();

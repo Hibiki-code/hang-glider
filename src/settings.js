@@ -14,16 +14,25 @@ export const SEASONS = {
   winter: { name: '冬', temp: 5, rho: 1.23, sunEl: 21 },
 };
 
-// 風が来る向き：離陸場で谷を向いて立ったとき、正面から時計回りの角度
-export const WIND_DIRS = [
-  [0, '正面から（向かい風）'], [45, '右ななめ前から'], [90, '右から（横風）'], [135, '右ななめ後ろから'],
-  [180, '後ろから（追い風）'], [225, '左ななめ後ろから'], [270, '左から（横風）'], [315, '左ななめ前から'],
-];
+// 風が来る向き：16 方位（北から時計回りの角度）
+export const WIND_DIRS = ['北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東', '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'].map((n, i) => [i * 22.5, n]);
+// 方位 from の風が、向き bearing の離陸場から見てどちらから来るか（向かい風・横風など）
+export function windRelative(from, bearing) {
+  const d = ((from - bearing) % 360 + 540) % 360 - 180; // -180〜180。+ なら右から
+  const a = Math.abs(d), side = d > 0 ? '右' : '左';
+  if (a <= 22.5) return '向かい風';
+  if (a < 67.5) return `${side}ななめ前から`;
+  if (a <= 112.5) return `${side}からの横風`;
+  if (a < 157.5) return `${side}ななめ後ろから`;
+  return '追い風';
+}
+const BEARING = { east: 113, west: 268 }; // 離陸の向き（terrain.js の SITES と同じ。前の設定を読みかえるときだけ使う）
 
 const KEY = 'hg-settings-v1';
 // site：どちらの斜面から出て、どちらの着陸場へ降りるか（east = 東ランディング、west = 西 LD）
 // look：景色の見た目（model = 作りもの、photo = 国土地理院の航空写真を地面に貼る）
-export const settings = { site: 'east', harness: 'floater', season: 'winter', windDir: 0, windSpeed: 2.5, look: 'model' };
+// windFrom：風が来る方位（北から時計回りの角度。22.5 度ごと）。初めは東の離陸場の向かい風に近い東南東
+export const settings = { site: 'east', harness: 'floater', season: 'winter', windFrom: 112.5, windSpeed: 2.5, look: 'model' };
 
 export function loadSettings() {
   try {
@@ -31,7 +40,8 @@ export function loadSettings() {
     if (s.site === 'east' || s.site === 'west') settings.site = s.site;
     if (HARNESS[s.harness]) settings.harness = s.harness;
     if (SEASONS[s.season]) settings.season = s.season;
-    if (WIND_DIRS.some(([d]) => d === s.windDir)) settings.windDir = s.windDir;
+    if (WIND_DIRS.some(([d]) => d === s.windFrom)) settings.windFrom = s.windFrom;
+    else if (typeof s.windDir === 'number') settings.windFrom = (Math.round((BEARING[settings.site] + s.windDir) / 22.5) * 22.5) % 360; // 前の設定（離陸場の正面からの角度）を、いちばん近い方位に読みかえる
     if (s.windSpeed >= 0 && s.windSpeed <= 12) settings.windSpeed = s.windSpeed;
     if (s.look === 'model' || s.look === 'photo') settings.look = s.look;
   } catch { /* 読めなければ初めの値のまま */ }

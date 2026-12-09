@@ -38,7 +38,7 @@
   - `human.py` = パイロット 2 種・離陸場と着陸場のスタッフ（色は `LOOKS`）、`frame.py` = 機体の骨組み（つなぎ目は `falcon3.js` の `framePoints()`。寸法を変えたら作り直す）、`sail.py` = セイル（点の並びは `build-models.mjs` が `sailPoint()` から作って渡す。`sailPoint()`・`BATTENS`・`GP.billow` を変えたら作り直す）、`van.py` = 車、`trees.py` = 木、`buildings.py` = 建物、`lib.py` = 形を組み立てる道具
   - 木・建物（`trees.glb`・`buildings.glb`）は `scenery.js` が自分で読む。材質は持たず、頂点に色を持つ（`lib.py` の `Paint`）：4 つ目の値が 1 の所は「明るさ」（半分の値で入っている。ゲームが 2 倍して 1 つごとの色を掛ける）、0 の所は決まった色（幹・窓・土台）。どれも大きさ 1 で作り、置くときに引きのばす
   - 材質の名前でゲームの側が色を塗り替える：`alu`（パイプ）・`sail_le`（前縁の袋）・`wire`・`van_paint`（車の塗装）・`sail_main`／`sail_accent`／`sail_hem`／`sail_batten`／`sail_trim`（セイル。光を通す布の材質に入れ替える）
-- `src/settings.js` 飛ぶ前に選ぶ設定（ハーネス・季節・風向・風速）と、その数字。ブラウザに覚える
+- `src/settings.js` 飛ぶ前に選ぶ設定（ハーネス・季節・風向・風速）と、その数字。ブラウザに覚える。風向は `windFrom` = 風が来る方位（北から時計回り、16 方位 = 22.5 度ごと。`WIND_DIRS`）。`windRelative()` が離陸場から見た向き（向かい風・横風…）を出す。前の `windDir`（離陸場の正面からの角度）は読むときに読みかえる
 - `src/props.js` 離陸台（`deck()`。形は `terrain.js` の `deckProfile`、コンクリート・木の板の絵は `deckTextures`）・ソーラーパネル（`solarFarm()`。範囲は `terrain.js` の `SOLAR`）・機体を運ぶ車・機体の袋・山頂の石と仮設トイレ・ガードレール・金網の柵・電柱と電線。置き場所は `SITES`（東・西それぞれの離陸場・着陸場）と地図の道の形、Google ストリートビューで見た様子から
 - `src/terrain.js` 地形の計算だけ（画面なしの試験からも使う）：高さ（`heightAt` = 地面＋離陸台の上の面。走る・歩く・当たるのはこれ。`groundAt` = 台を入れない地面。地面の網・木・建物・風はこれ）・森（`forestAt`・`canopyAt`）。高さは実際の足尾山（`src/data/ashio.js`）。原点は Google マップのテイクオフの地点、x = 東、z = 南、y = 標高
   - `SITES` に東ランディング・西 LD それぞれの離陸の位置と向き（`launch`。`deck` = 台の長さ `len`・幅 `w`・水平な部分 `flat`・先の端が地面から浮く高さ `over`）・木を払った範囲（`clearing`）・着陸場がある。`setSite()` で `LAUNCH`・`FIELD`・`TARGET`・`BASE` が入れ替わる。`SUMMIT_PAD` = 山頂の道の西の駐車スペース（`heightAt` でここだけ平らにしてある）
@@ -59,7 +59,7 @@
   - 色は `PAL`（季節ごと）と `FIX`。地面の種類の番号 `LAND` は `scripts/build-land.mjs` の `C` と同じにする
   - `coverAt(x, z)` = 足元に何が生えるか（芝・草むら・稲・作物）、`meshH(x, z)` = 描いている地面の網の高さ（道・小物・草はこれに乗せる。`heightAt` とは数 cm ずれる）
 - `src/grass.js` 足元の草・稲・作物（カメラのまわり 50 m、地面から 90 m より低いときだけ。風でゆれる）。何が生えるかは `coverAt` から
-- `src/wind.js` 風（斜面に沿って上下にも流れる。`windAngle(度)` = 離陸場の正面から時計回りの風向）、`src/windsock.js` 吹き流し、`src/audio.js` 風切り音
+- `src/wind.js` 風（斜面に沿って上下にも流れる。`windAngle(度)` = 離陸場の正面から時計回りの風向。main.js は `windFrom − 離陸の向き bearing` を渡す）、`src/windsock.js` 吹き流し、`src/audio.js` 風切り音
 - `src/people.js` 立っている人（離陸場スタッフ = 選んだ離陸台の左わき、着陸場スタッフ = 着陸場のまん中）。形と色は `scripts/blender/human.py`
-- `src/pins.js` 地図のピン（場所・名前・色。ブラウザの `hg-pins-v1` に覚える）。いつも同じ大きさで画面に出る
+- `src/pins.js` 地図のピン（場所・名前・色。ブラウザの `hg-pins-v1` に覚える）。いつも同じ大きさで画面に出る。着陸場のピン（`pins.landing`・`setLanding()`）は最初から立っていて、覚えない・一覧に出ない・消せない。着陸場への道案内はこのピンだけ（計器の距離と矢印はなくした）
 - `src/main.js` 画面・カメラ・計器・入力・ループ。後ろ・横の視点は機体のまわりを回る（`look.yaw`・`pitch` = ドラッグ、`look.zoom` = ホイール）。`mode` = fly（機体と一緒）／walk（機体を置いて歩く。`walker`。W・↑ をすばやく 2 回か Shift で走る＝`walker.sprint`、Space で跳ぶ＝高さ 1 m ほど）／map（真上からの地図でピンを刺す。`mapCam`・`mapView`）。確かめ用に `window.__game`（`orbit = {az, el, dist}` で機体を好きな向きから眺められる。`flight.startAir(x, y, z, 速さ, 向き)` で好きな場所へ。`terrain.setSeason('autumn')` で季節だけ変える。`stepWalk()` で歩く計算を 1 こま進める。プレビューの画面が裏だと描画が止まるので、歩く確かめはこれで）

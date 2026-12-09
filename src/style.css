@@ -28,11 +28,6 @@ body { font-family: 'Noto Sans JP', system-ui, 'Yu Gothic UI', sans-serif; color
 #bar-dot { left: -3px; top: 19px; }
 #bank-dot { top: -3px; left: calc(50% - 6px); }
 
-#arrow-wrap { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); text-align: center; }
-/* 着陸場の向きを指す矢印：細長い二等辺三角形（とがった先が着陸場の向き）。回っても札と重ならないよう、まわりに余白を取る */
-#arrow { width: 16px; height: 38px; margin: 2px auto 4px; background: var(--red); clip-path: polygon(50% 0, 100% 100%, 0 100%); transition: transform .1s linear; }
-#arrow-wrap { filter: drop-shadow(0 1px 3px rgba(0,0,0,.55)); }
-.arrow-lbl { font-size: 11px; color: rgba(244,241,234,.8); text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 
 #warn { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 700;
   color: var(--red); letter-spacing: .3em; text-shadow: 0 2px 8px rgba(0,0,0,.6); animation: blink .5s steps(2) infinite; }
@@ -98,7 +93,7 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weig
 #result .card { pointer-events: auto; }
 
 /* 歩いているとき：計器と着陸場の矢印は出さない */
-#hud.walk #inst, #hud.walk #arrow-wrap, #hud.walk #warn { display: none; }
+#hud.walk #inst, #hud.walk #warn { display: none; }
 
 /* 地図（真上から見た景色）にピンを刺す画面 */
 #map { position: fixed; inset: 0; cursor: crosshair; user-select: none; }
