@@ -25,6 +25,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 着陸・墜落の判定がこわれていたら、公開しない
+      - run: npm run cases
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

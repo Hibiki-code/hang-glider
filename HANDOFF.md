@@ -1,8 +1,9 @@
 # 引き継ぎ
 
-最後に作業した日: 2026-12-09（公開リポジトリなので端末名は書かない。依存関係やログインは、始めに `npm install` と `gh auth status` で確かめる）
+最後に作業した日: 2026-12-11（公開リポジトリなので端末名は書かない。依存関係やログインは、始めに `npm install` と `gh auth status` で確かめる）
 
 ## 現状
+- `npm run cases` が、来るはずの結果と違えば失敗で終わるようにし、公開の流れ（pages.yml）でビルドの前に回すようにした（2026-12-11。点検で見つけた「試験が壊れても気づけない」の直し）
 - **公開した（2026-12-09。本人の依頼）**：リポジトリを公開（MIT）、GitHub Pages で遊べる（https://hibiki-code.github.io/hang-glider/ 。master に push で自動更新）。決まりは CLAUDE.md の「公開」
   - 公開の前に、人の名前を外した（札は「離陸場スタッフ」「着陸場スタッフ」。モデルは `launch_staff.glb`・`field_staff.glb`）。履歴は 1 つのコミットにまとめ直し、前の履歴は private の `Hibiki-code/hang-glider-private` に残した
   - ピンに地図上の距離（m）を出す（`pins.js` の `update(camera, viewH, from)`。1 秒に 5 回まで書き直す）。着陸場の矢印は細長い二等辺三角形（`#arrow`、CSS の `clip-path`）

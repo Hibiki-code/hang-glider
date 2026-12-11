@@ -24,7 +24,7 @@
   - `npm run sim`：離陸 → 着陸場へ → フレアして着地。`node scripts/sim.mjs [east|west] [フレアを始める速度 km/h] [1 で細かく出す]`
   - `node scripts/land.mjs`、`node scripts/flaregrid.mjs`：フレアを始める高さ・速度ごとの着地の結果
   - `node scripts/launch.mjs`：離陸直後の様子
-  - `npm run cases`：着陸・墜落の種類（足から／ボディー／ツリーラン／スタ沈／墜落）と、強風での構え
+  - `npm run cases`：着陸・墜落の種類（足から／ボディー／ツリーラン／スタ沈／墜落）と、強風での構え。場面ごとに来るはずの結果を書いてあり、違えば失敗で終わる。公開の流れ（pages.yml）でもビルドの前に回るので、ここが落ちると公開されない。飛び方を変えて結果が変わるのが正しいときは、`cases.mjs` の来るはずの結果も直す
 - プレビューの画面が裏に隠れていると描画が止まる。確かめるときは `window.__game.flight.step()` を自分で回す
 
 ## つくり
